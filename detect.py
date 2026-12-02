@@ -44,7 +44,7 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-import dataset as D          # noqa: E402
+import model.dataset as D          # noqa: E402
 
 # --------------------------------------------------------------- 检测标准（唯一定义处）
 TIER_BRIGHT = 1.6            # 亮点：r >= 1.6

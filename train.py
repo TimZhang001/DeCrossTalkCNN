@@ -8,8 +8,8 @@ TrainConfig   超参 dataclass；**默认值 = out/ablation_report.md 推荐的�
               加字段即自动获得同名 CLI 参数（--in-ch 之类横线命名自动生成）。
 PRESETS       消融报告第 5 节三种推荐口径（precision / balanced / detect），
               --preset 一键切换，显式 CLI 超参优先于预设。
-BaseLoss 及子类  损失走 LOSS_REGISTRY 注册：l1 / wl1 / softiou；加新损失只需
-              实现 _data_loss 并注册一行。
+LOSS_REGISTRY 损失已拆到 model/loss.py（BaseLoss 及子类，注册制 l1/wl1/softiou）；
+              本文件 from model.loss import LOSS_REGISTRY 使用，加新损失改 model/loss.py。
 Trainer       patch 采样 + 训练循环；扩展点：make_net / sample_batch / augment。
 Evaluator     整幅推理 + 打分。
 Experiment    串联 数据集 -> 训练 -> 评估 -> 落盘 的完整实验。
@@ -32,12 +32,13 @@ import json
 import os
 import time
 from dataclasses import asdict, dataclass
-from loss import LOSS_REGISTRY
+from model.loss import LOSS_REGISTRY
+from model.metrics import Metrics
 import numpy as np
 import torch
 
-import dataset as D
-import model as M
+import model.dataset as D
+import model.model as M
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = r'D:\zhangss\DeepSeek\MicroLED去串扰\Dataset\OWAT-1_20261201\R1'
@@ -222,9 +223,9 @@ class Evaluator:
             if save_dir:
                 D.ImageIO.imwrite(out, os.path.join(save_dir, f'{s.panel}_decnn.tif'))
             rows.append(dict(i=i, ch=s.ch, panel=s.panel, shot=s.shot,
-                             relmae=D.Metrics.relmae_free(out, m),
-                             relmae_bf=D.Metrics.relmae_bf(out, m),
-                             identity=D.Metrics.relmae_free(w, m),
+                             relmae=Metrics.relmae_free(out, m),
+                             relmae_bf=Metrics.relmae_bf(out, m),
+                             identity=Metrics.relmae_free(w, m),
                              c_std=float(aux.std()), c_mean=float(aux.mean())))
         return rows
 
@@ -247,7 +248,7 @@ class Experiment:
         self.samples = self.dataset.filter(self.channels)
         if not self.samples:
             raise SystemExit('没有找到数据，检查 root')
-        self.out_dir = out_dir or os.path.join(HERE, 'ckpt')
+        self.out_dir = out_dir or os.path.join(HERE, 'result', 'ckpt')
         self.tag = tag
         self.builder = builder or D.InputBuilder()
 
@@ -332,7 +333,7 @@ def build_argparser():
     ap.add_argument('--channels', default='W', choices=['W'])
     ap.add_argument('--root', default=ROOT)
     ap.add_argument('--device', default=None)
-    ap.add_argument('--out', default=os.path.join(HERE, 'ckpt'))
+    ap.add_argument('--out', default=os.path.join(HERE, 'result', 'ckpt'))
     ap.add_argument('--tag', default=None)
     ap.add_argument('--preset', default=None, choices=sorted(PRESETS),
                     help='消融报告推荐口径 precision/balanced/detect；'
@@ -357,6 +358,7 @@ def main():
     device = torch.device(a.device or ('cuda' if torch.cuda.is_available() else 'cpu'))
     tag = a.tag or (f'full_{a.channels}' if a.mode == 'full' else f'cnn_{a.channels}')
     os.makedirs(a.out, exist_ok=True)
+    os.makedirs(os.path.join(HERE, 'result', 'out'), exist_ok=True)   # json 落盘目录（默认不含）
 
     print(f'[cfg] preset={a.preset or "default"}  base={cfg.base} loss={cfg.loss} '
           f'out_param={cfg.out_param}  coef_reg={cfg.coef_reg}', flush=True)
@@ -369,7 +371,7 @@ def main():
 
     args = dict(cfg=asdict(cfg), mode=a.mode, channels=a.channels, preset=a.preset,
                 root=a.root, device=str(device), out=a.out, tag=tag)
-    with open(os.path.join(HERE, 'out', f'{tag}.json'), 'w', encoding='utf-8') as fh:
+    with open(os.path.join(HERE, 'result', 'out', f'{tag}.json'), 'w', encoding='utf-8') as fh:
         json.dump(dict(rows=rows, args=args), fh, ensure_ascii=False, indent=1)
     if rows:
         print(f'\n== {tag} ==  n={len(rows)}  '

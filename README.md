@@ -7,8 +7,8 @@
 
 本目录**自包含**，只依赖 numpy + Pillow（推理）+ torch（训练/推理）。方法直接移植自
 `../exp/scheme1_cnn`，只改了数据层（尺寸与命名），网络结构与训练协议保持一致；
-通道基数经消融改取 **base32**（`out/ablation_report.md`，relmae 1.617 / 1.458 最优；
-该报告与 `out/cnn_W.json` 是本地实验产物，**未随仓库提供**，见第 4 节说明）。
+通道基数经消融改取 **base32**（`result/out/ablation_report.md`，relmae 1.617 / 1.458 最优；
+该报告与 `result/out/cnn_W.json` 是本地实验产物，**未随仓库提供**，见第 4 节说明）。
 
 **文档导航**：本文件（快速上手 / 数据约定 / 验收结果）·
 [`doc/代码设计说明.md`](doc/代码设计说明.md)（整体设计思想与关键决策）·
@@ -22,7 +22,7 @@
 
 | 用途 | 依赖 |
 |---|---|
-| 数据读写 / 指标 / 检测（`dataset.py`、`detect.py`） | `numpy`、`Pillow` |
+| 数据读写 / 指标 / 检测（`model/dataset.py`、`detect.py`） | `numpy`、`Pillow` |
 | 训练 / 推理 / 交叉验证（`train.py`、`infer.py`、`run_eval.py`） | `torch` |
 | 重绘网络结构图（`doc/draw_net.py`，可选） | `matplotlib` |
 
@@ -65,16 +65,16 @@ t = m / mean(m)            # 真值：均值归 1，不减 1
 ## 2. 训练
 
 ```bash
-# 部署模型：见过全部 29 块面板（训练完 -> ckpt/full_W.pt）
+# 部署模型：见过全部 29 块面板（训练完 -> result/ckpt/full_W.pt）
 python train.py --mode full --device cuda:0
 
 # 评估：留一面板交叉验证（单 GPU，29 折，约 13 分钟）
 python train.py --mode eval --device cuda:0
 
-# 评估（多 GPU 并行，约 3 分钟） -> out/cnn_W.json
+# 评估（多 GPU 并行，约 3 分钟） -> result/out/cnn_W.json
 python run_eval.py --gpus 4
 
-# 三种推荐口径（out/ablation_report.md 第 5 节；显式超参优先于预设）
+# 三种推荐口径（result/out/ablation_report.md 第 5 节；显式超参优先于预设）
 python train.py --mode full --preset precision   # 默认：base32+l1，relmae 1.617/1.458
 python train.py --mode full --preset balanced    # base16+wl1：1.640，dead IOU 0.913
 python train.py --mode full --preset detect      # base16+softiou：dark IOU 0.299，relmae 2.183
@@ -92,31 +92,31 @@ python train.py --mode full --preset detect      # base16+softiou：dark IOU 0.2
 | `--base` / `--loss` / `--out-param` | 网络宽度（8/16/32）/ 损失（l1,wl1,softiou）/ 输出参数化（coef,resid,log） |
 | `--class-weights` | `wl1` 分档权重 `bg,dim,dead,bright`，默认 `1,4,16,8` |
 | `--augment` / `--no-skip` / `--convs` / `--kernel` / `--pad` | 结构与训练消融开关（默认关闭 / 取消融最优值） |
-| `--tag` / `--out` | 产物名（默认 `full_W`、`cnn_W`）与 ckpt 目录（默认 `ckpt/`） |
+| `--tag` / `--out` | 产物名（默认 `full_W`、`cnn_W`）与 ckpt 目录（默认 `result/ckpt/`） |
 | `--device` | 如 `cuda:0`；缺省自动选可用 GPU，否则 CPU |
 
-默认配置 = 消融最优口径（`precision`：**base32 + L1**，见 `out/ablation_report.md`）。
+默认配置 = 消融最优口径（`precision`：**base32 + L1**，见 `result/out/ablation_report.md`）。
 超参冻结（与 `../exp/scheme1_cnn` 一致）：50 epoch / batch 8 / 192×192 / crops 2 /
 lr 1e-3 + cosine / seed 0。
 
-**产物**：`ckpt/full_W.pt`，231,617 参数（默认 base32；ckpt 内嵌结构信息，
+**产物**：`result/ckpt/full_W.pt`，231,617 参数（默认 base32；ckpt 内嵌结构信息，
 `infer.py` 加载时自动还原，旧版裸 state_dict 权重仍兼容）。
 
 **自检**：
 
 ```bash
-python model.py     # 自检 Net() 参考结构（base=16）：params 58209 / init c 1.0 1.0
+python model/model.py     # 自检 Net() 参考结构（base=16）：params 58209 / init c 1.0 1.0
 ```
 
 ## 3. 推理
 
 ```bash
 # 单文件（自动打分：同目录有 Merge 就用）
-python infer.py --ckpt ckpt/full_W.pt --in <.../BrtImage/xxx_W255_cBrt_Org.tif> --out out_demo --score
+python infer.py --ckpt result/ckpt/full_W.pt --in <.../BrtImage/xxx_W255_cBrt_Org.tif> --out result/out_demo --score
 # 整个数据集目录（递归找含 W255 的 tif）
-python infer.py --ckpt ckpt/full_W.pt --in <.../R1> --out out_demo --save-c --score
+python infer.py --ckpt result/ckpt/full_W.pt --in <.../R1> --out result/out_demo --save-c --score
 # 强制 CPU
-python infer.py --ckpt ckpt/full_W.pt --in <dir> --out out_demo --device cpu
+python infer.py --ckpt result/ckpt/full_W.pt --in <dir> --out result/out_demo --device cpu
 ```
 
 输出 `<原名>_decnn.tif`（512×400 float32）。`--save-c` 时另出 `<原名>_c.tif`。
@@ -128,34 +128,53 @@ python infer.py --ckpt ckpt/full_W.pt --in <dir> --out out_demo --device cpu
 
 **推理后该看到什么**：`c 均值 ≈ 1.000±0.005`、`std ≈ 0.05`、约一半像素 >1。
 
-## 4. 文件
+## 4. 目录结构与文件
+
+```
+DeCrossTalkCNN/
+├── train.py  run_eval.py  infer.py  detect.py   # 入口脚本（命令行）
+├── model/                                      # 库模块（包）
+│   ├── model.py      Net 网络定义 + ckpt 存取
+│   ├── dataset.py    数据发现 / 读图 / 归一化 / 划分
+│   ├── loss.py       损失注册制（l1 / wl1 / softiou）
+│   └── metrics.py    relmae_free / relmae_bf / corr
+├── result/                                     # 产物目录（已 gitignore，见下）
+│   ├── ckpt/         权重（full_W.pt、cnn_W_*.pt）
+│   └── out/          实验 json / 报告（验收 json 例外入库）
+├── doc/                                        # 设计文档与网络结构图
+└── README.md
+```
 
 | 文件 | 作用 |
 |---|---|
-| `dataset.py` | 发现/读图/归一化/按面板划分/指标（`relmae_free`、`relmae_bf`） |
-| `model.py` | `Net`（`cin→base→2base→4base` 轻量 U-Net，两级池化 + 两路上采样 skip + 1×1 head，head 零初始化；`Net()` 参考结构 base16/58,209 参数，训练默认 base32/231,617 参数） |
-| `train.py` | `--mode full` / `--mode eval`（`TrainConfig` / `Trainer` / `Evaluator` / `Experiment` / 损失注册制） |
+| `model/model.py` | `Net`（`cin→base→2base→4base` 轻量 U-Net，两级池化 + 两路上采样 skip + 1×1 head，head 零初始化；`Net()` 参考结构 base16/58,209 参数，训练默认 base32/231,617 参数） |
+| `model/dataset.py` | 发现/读图/归一化/按面板划分（`ImageIO` / `OWATDataset` / `InputBuilder` / `PanelSplitter`） |
+| `model/loss.py` | `BaseLoss` / `L1Loss` / `WeightedL1Loss` / `SoftIoULoss` + `LOSS_REGISTRY`（分档阈值 import 自 `detect.py`） |
+| `model/metrics.py` | 评估指标 `Metrics`（`relmae_free`、`relmae_bf`、`corr`） |
+| `train.py` | `--mode full` / `--mode eval`（`TrainConfig` / `PRESETS` / `Trainer` / `Evaluator` / `Experiment`） |
 | `run_eval.py` | 多 GPU 并行留一面板交叉验证 |
 | `infer.py` | 推理 + 打分 + 导出 `c` |
-| `detect.py` | 亮/暗/死点检测 + 对真值的 P/R/F1（下游应用；阈值与训练损失共用） |
+| `detect.py` | 亮/暗/死点检测 + 对真值的 P/R/F1（下游应用；`TIER_*` 阈值与训练损失共用） |
 | `README.md` | 本文件：快速上手 / 数据约定 / 验收结果 |
 | `doc/代码设计说明.md` | 全部源码的设计思想、关键决策与实测效果 |
 | `doc/model_structure.md` | `Net` 逐层参数、结构图与消融构造参数 |
 | `doc/draw_net.py` | 绘制 `doc/net_structure.png`（`python doc/draw_net.py`） |
 
-> **产物与外部数据不在仓库内**：`Dataset/`（数据集，在仓库上级目录）、`ckpt/`（权重）、
-> `out/`（实验报告与 json）均被 `.gitignore` 排除（`out/*.json` 例外）。文档引用的
-> `out/ablation_report.md`、`out/cnn_W.json` 为本地产物；没有它们也能按第 2、3 节跑通全流程，
-> 验收数字已抄录在本文件第 5 节与 `doc/代码设计说明.md` 第 10 节。
+> **产物与外部数据不在仓库内**：`Dataset/`（数据集，在仓库上级目录）与 `result/`
+> （权重、日志、推理输出）均被 `.gitignore` 排除——唯 `result/out/*.json`（验收指标）
+> 例外保留入库。文档引用的 `result/out/ablation_report.md`、`result/out/cnn_W.json`
+> 为本地产物；没有它们也能按第 2、3 节跑通全流程，验收数字已抄录在本文件第 5 节
+> 与 `doc/代码设计说明.md` 第 10 节。
 
-> 代码为面向对象结构：`dataset.py` → `OWATDataset` / `InputBuilder` / `PanelSplitter` / `Metrics`，
-> `train.py` → `TrainConfig` / `Trainer` / `Evaluator` / `Experiment`（损失走 `LOSS_REGISTRY` 注册），
+> 代码为面向对象结构：`model/dataset.py` → `OWATDataset` / `InputBuilder` / `PanelSplitter`，
+> `model/loss.py` → `BaseLoss` 系列（`LOSS_REGISTRY` 注册），`model/metrics.py` → `Metrics`，
+> `train.py` → `TrainConfig` / `Trainer` / `Evaluator` / `Experiment`，
 > `infer.py` → `Predictor`。各类扩展点见 `doc/代码设计说明.md` 第 3.3 节。
 
 ## 5. 验收结果（留一面板交叉验证）
 
-29 折、每折留出一块面板、测试面板从未参与训练（`run_eval.py` 实测，来源 `out/cnn_W.json`，
-本地产物未入库；同表见 `doc/代码设计说明.md` 第 10.1 节）：
+29 折、每折留出一块面板、测试面板从未参与训练（`run_eval.py` 实测，来源
+`result/out/cnn_W.json`，本地产物未入库；同表见 `doc/代码设计说明.md` 第 10.1 节）：
 
 | 指标 | 不处理（identity） | 本方案 CNN | 相对改善 |
 |---|---|---|---|
@@ -186,9 +205,9 @@ python infer.py --ckpt ckpt/full_W.pt --in <dir> --out out_demo --device cpu
 
 ```bash
 # 检测已有的去串扰结果（infer.py 输出目录）
-python detect.py --in out_demo
+python detect.py --in result/out_demo
 # 现场去串扰 + 检测 + 与原图对比 + 真值评分 + 导出档位图
-python detect.py --in <W255 或目录> --ckpt ckpt/full_W.pt --raw --score --save-tier
+python detect.py --in <W255 或目录> --ckpt result/ckpt/full_W.pt --raw --score --save-tier
 ```
 
 `--score` 按档位报 precision/recall/F1（raw vs corrected 对照），把"去串扰质量"翻译成"检测质量"。
@@ -203,4 +222,4 @@ python detect.py --in <W255 或目录> --ckpt ckpt/full_W.pt --raw --score --sav
 
 亮点检测提升最大（串扰把核心压到 1.6 以下导致原图大量漏检），死点次之；暗点仍是最难类，
 可作为后续用 `--preset detect`（softiou 损失）重训对比的切入点。完整消融与三种推荐口径见
-`out/ablation_report.md`。
+`result/out/ablation_report.md`。

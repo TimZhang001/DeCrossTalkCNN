@@ -1,5 +1,20 @@
-import numpy as np
+# -*- coding: utf-8 -*-
+"""去串扰 CNN —— 损失体系（注册制，便于扩充）。
+
+类一览（扩展点见各类 docstring）
+--------------------------------
+BaseLoss          抽象基类：__call__ 统一叠加系数正则，数据项由子类实现 _data_loss
+L1Loss            默认数据项 mean|pred − t|（鲁棒、与 relmae 同构）
+WeightedL1Loss    按亮度分档加权 L1（bg,dim,dead,bright → 1,4,16,8）
+SoftIoULoss       L1 + 0.5·soft-IoU（bright/dim/dead 档位区域一致性）
+LOSS_REGISTRY     {'l1': L1Loss, 'wl1': WeightedL1Loss, 'softiou': SoftIoULoss}
+
+分档阈值从根目录 detect.py import（TIER_* 常量）——训练损失与下游亮暗点检测共用同一套口径。
+train.py 通过 `from model.loss import LOSS_REGISTRY` 使用；
+加新损失 = 实现 _data_loss + 在 LOSS_REGISTRY 注册一行（CLI --loss 自动出现新选项）。
+"""
 import torch
+
 from detect import TIER_BRIGHT, TIER_DIM, TIER_DEAD   # 亮暗点检测标准（与 detect.py 共用口径）
 
 # --------------------------------------------------------------- 损失（注册制，便于扩充）

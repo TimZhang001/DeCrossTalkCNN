@@ -52,7 +52,8 @@ def main():
         results = pool.starmap(_worker, tasks)
 
     rows = [r for sub in results for r in sub]
-    with open(os.path.join(HERE, 'out', 'cnn_W.json'), 'w', encoding='utf-8') as fh:
+    os.makedirs(os.path.join(HERE, 'result', 'out'), exist_ok=True)   # json 落盘目录（默认不含）
+    with open(os.path.join(HERE, 'result', 'out', 'cnn_W.json'), 'w', encoding='utf-8') as fh:
         json.dump(dict(rows=rows, args=dict(mode='eval', gpus=gpus)), fh,
                   ensure_ascii=False, indent=1)
     print(f'\n== cnn_W (eval, leave-one-panel-out) ==  n={len(rows)}  '

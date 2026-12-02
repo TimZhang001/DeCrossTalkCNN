@@ -1,3 +1,15 @@
+# -*- coding: utf-8 -*-
+"""去串扰 CNN —— 评估指标（relmae 家族）。
+
+类一览
+------
+Metrics   relmae_free（主指标，允许自由全局增益 k）
+          relmae_bf（band-free，去掉乘性行带后再算）
+          corr（去直流皮尔逊相关）；辅助 ac / rowdrop
+
+原先放在 dataset.py，按"数据 / 指标"职责拆出本模块；
+train.Evaluator（打分）与 infer.Predictor（--score 打分）共用。
+"""
 import numpy as np
 
 # --------------------------------------------------------------- 指标

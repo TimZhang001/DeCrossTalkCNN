@@ -1,6 +1,6 @@
-# DeCrossTalkCNN 网络结构说明（model.py）
+# DeCrossTalkCNN 网络结构说明（model/model.py）
 
-> 依据 `model.py` 中 `Net` 类整理。默认配置：`cin=3, base=16, out_param='coef', skip=True, convs=1, kernel=3, pad='circular'`，参数量 **58209**。
+> 依据 `model/model.py` 中 `Net` 类整理。默认配置：`cin=3, base=16, out_param='coef', skip=True, convs=1, kernel=3, pad='circular'`，参数量 **58209**。
 >
 > 注意区分两个"默认"：`Net()` 的构造默认是 `base=16`（参考结构，即本文参数表）；
 > **训练默认 `train.TrainConfig.base=32`，参数量 231,617**（`python train.py` 落盘时的
@@ -68,7 +68,7 @@ d2  : 96·32·9 + 32  = 27680
 d1  : 48·16·9 + 16  =  6928
 head: 16·1·1 + 1    =    17
 --------------------------
-total                = 58209   ✓ 与 `python model.py` 输出一致
+total                = 58209   ✓ 与 `python model/model.py` 输出一致
 ```
 
 不同 `base` 的参数量对照（`cin=3`、`kernel=3`、`skip=True`）：
@@ -125,7 +125,7 @@ total                = 58209   ✓ 与 `python model.py` 输出一致
 
 | 参数 | 默认 | 可选 | 影响 |
 |---|---|---|---|
-| `cin` | 3 | 任意 | 输入通道数（由 `dataset.InputBuilder.build()` 拼 `[10u, X, Y]` 决定） |
+| `cin` | 3 | 任意 | 输入通道数（由 `model.dataset.InputBuilder.build()` 拼 `[10u, X, Y]` 决定） |
 | `base` | 16 | 8/32… | 通道基数，各层宽度 = base·{1,2,4}，参数量按平方级变化（对照见第 3 节） |
 | `out_param` | `'coef'` | `'resid'`, `'log'` | 输出参数化方式（第 5 节） |
 | `skip` | `True` | `False` | 是否使用 U-Net 跳连；关闭后 `d2` 输入 64ch、`d1` 输入 32ch |
@@ -143,11 +143,11 @@ total                = 58209   ✓ 与 `python model.py` 输出一致
 ## 7. 运行验证
 
 ```bash
-python model.py
+python model/model.py
 # params 58209  pred (1,1,192,192)  init pred 1.0 1.0  aux 1.0 1.0
 
 # 训练默认结构（base=32）的参数量
-python -c "import torch,model; print(model.n_params(model.Net(base=32)))"
+python -c "from model.model import Net, n_params; print(n_params(Net(base=32)))"
 # 231617
 ```
 

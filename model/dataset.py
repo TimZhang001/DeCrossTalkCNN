@@ -8,7 +8,9 @@ PanelSample    一块面板的一组图（dataclass）：ch / panel / shot / dir
 OWATDataset    扫描目录发现样本、读图、归一化 -> u（输入）/ t（真值）
 InputBuilder   把单通道 u 拼成网络输入 [10u, X, Y]
 PanelSplitter  按**面板**留一划分折（防 PSF 泄漏）
-Metrics        评估指标：relmae_free / relmae_bf / corr
+
+（评估指标 relmae_free / relmae_bf / corr 已拆到 metrics.py；
+ 损失体系已拆到 loss.py，二者由 train / infer 直接 import。）
 
 数据约定
 --------

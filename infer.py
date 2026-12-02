@@ -32,8 +32,9 @@ import torch
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-import dataset as D          # noqa: E402
-import model as M            # noqa: E402
+import model.dataset as D          # noqa: E402
+import model.model as M            # noqa: E402
+from model.metrics import Metrics  # noqa: E402
 
 
 class Predictor:
@@ -58,7 +59,7 @@ class Predictor:
     def auto_ckpt(ch='W'):
         """缺省按通道自动选 ckpt/full_*。"""
         for tag in (f'full_{ch}', 'full_W'):
-            p = os.path.join(HERE, 'ckpt', tag + '.pt')
+            p = os.path.join(HERE, 'result', 'ckpt', tag + '.pt')
             if os.path.isfile(p):
                 return p
         return None
@@ -115,7 +116,7 @@ class Predictor:
         score = None
         if ref:
             m = D.ImageIO.imread(ref)
-            score = (D.Metrics.relmae_free(out, m), D.Metrics.relmae_bf(out, m))
+            score = (Metrics.relmae_free(out, m), Metrics.relmae_bf(out, m))
         print(f'  {os.path.basename(path)}  c mean={c.mean():.4f} std={c.std():.4f} '
               f'range=[{c.min():.3f},{c.max():.3f}]', flush=True)
         return score

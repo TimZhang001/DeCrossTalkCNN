@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """去串扰 CNN —— 网络定义（支持消融变体）。
 
-输入 3 通道 `[10·u, X, Y]`（由 dataset.InputBuilder 拼装）：
+输入 3 通道 `[10·u, X, Y]`（由 model.dataset.InputBuilder 拼装）：
     u   = w255/mean(w255) - 1（±0.1 量级，乘 10 后与坐标同量级）
     X/Y = 整幅图绝对归一化坐标（±1）
 
@@ -110,22 +110,24 @@ class Net(nn.Module):
     # ------------------------------------------------- 存取
     @classmethod
     def load(cls, path, device=None, **kw):
-        """从 ckpt 加载网络；kw 可覆盖结构参数（cin/base/out_param/skip/convs/kernel/pad）。
+        """从 ckpt 加载网络并放到 device（缺省 cpu）；kw 可覆盖结构参数
+        （cin/base/out_param/skip/convs/kernel/pad）。
 
         新格式 ckpt 由 save() 内嵌 arch，加载时自动还原结构（base32 等无需手填）；
         旧格式是裸 state_dict——base 按 e1 输出通道推断，其余结构取 kw/类默认。
         """
-        obj = torch.load(path, map_location=device or 'cpu')
+        dev = torch.device(device or 'cpu')
+        obj = torch.load(path, map_location=dev)
         if isinstance(obj, dict) and 'state_dict' in obj and 'arch' in obj:
             arch = dict(obj['arch'])
             arch.update(kw)
             net = cls(**arch)
             net.load_state_dict(obj['state_dict'])
-            return net
+            return net.to(dev)
         base = kw.pop('base', int(obj['e1.weight'].shape[0]))
         net = cls(base=base, **kw)
         net.load_state_dict(obj)
-        return net
+        return net.to(dev)
 
     def save(self, path):
         """保存 ckpt（state_dict + 结构 arch）到 path；旧版裸 state_dict 仍可被 load 读取。"""
