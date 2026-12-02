@@ -29,7 +29,8 @@ result/*
 result/out/*
 !result/out/*.json
 
-# ---- 大体积二进制 / 数据兜底（数据集在仓库外的 Dataset/ 目录）----
+# ---- 大体积二进制 / 数据兜底（数据集 Dataset/ 在仓库内，但不入库）----
+Dataset/
 *.pt
 *.tif
 *.tiff
@@ -40,3 +41,6 @@ result/out/*
 Thumbs.db
 Desktop.ini
 ~$*
+Dataset
+result\out
+result/out/cnn_W.json

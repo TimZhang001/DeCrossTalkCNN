@@ -8,7 +8,8 @@
 本目录**自包含**，只依赖 numpy + Pillow（推理）+ torch（训练/推理）。方法直接移植自
 `../exp/scheme1_cnn`，只改了数据层（尺寸与命名），网络结构与训练协议保持一致；
 通道基数经消融改取 **base32**（`result/out/ablation_report.md`，relmae 1.617 / 1.458 最优；
-该报告与 `result/out/cnn_W.json` 是本地实验产物，**未随仓库提供**，见第 4 节说明）。
+该报告为本地实验产物**未随仓库提供**；验收 json `result/out/cnn_W.json` 已入库，
+见第 4 节说明）。
 
 **文档导航**：本文件（快速上手 / 数据约定 / 验收结果）·
 [`doc/代码设计说明.md`](doc/代码设计说明.md)（整体设计思想与关键决策）·
@@ -26,11 +27,12 @@
 | 训练 / 推理 / 交叉验证（`train.py`、`infer.py`、`run_eval.py`） | `torch` |
 | 重绘网络结构图（`doc/draw_net.py`，可选） | `matplotlib` |
 
-**数据路径**：数据集不在仓库内。`train.py` / `run_eval.py` 的默认 `ROOT` 写死为本机绝对路径
-`D:\zhangss\DeepSeek\MicroLED去串扰\Dataset\OWAT-1_20261201\R1`：
+**数据路径**：数据集已随仓库，位于 `Dataset/OWAT-1_20261201/R1`（`*.tif` 不入库，仅本地存在）。
+`train.py` / `run_eval.py` 的默认 `ROOT` 均为 `HERE/Dataset/OWAT-1_20261201/R1`
+（`os.path.join(HERE, ...)`，与机器/绝对路径无关）：
 
-- `train.py`：换机器时用 `--root <R1 目录>` 指定；
-- `run_eval.py`：**没有 `--root` 参数**（模块级常量 `ROOT`），换机器需改 `run_eval.py` 顶部的 `ROOT`。
+- `train.py`：可用 `--root <R1 目录>` 覆盖，指向仓库外的数据也能跑；
+- `run_eval.py`：**没有 `--root` 参数**（模块级常量 `ROOT`），需指向别处时改 `run_eval.py` 顶部的常量。
 
 ---
 
@@ -68,10 +70,10 @@ t = m / mean(m)            # 真值：均值归 1，不减 1
 # 部署模型：见过全部 29 块面板（训练完 -> result/ckpt/full_W.pt）
 python train.py --mode full --device cuda:0
 
-# 评估：留一面板交叉验证（单 GPU，29 折，约 13 分钟）
+# 评估：留一面板交叉验证（单 GPU，29 折，约 25 分钟）
 python train.py --mode eval --device cuda:0
 
-# 评估（多 GPU 并行，约 3 分钟） -> result/out/cnn_W.json
+# 评估（多 GPU 并行，约 7 分钟） -> result/out/cnn_W.json
 python run_eval.py --gpus 4
 
 # 三种推荐口径（result/out/ablation_report.md 第 5 节；显式超参优先于预设）
@@ -87,18 +89,18 @@ python train.py --mode full --preset detect      # base16+softiou：dark IOU 0.2
 
 | 参数 | 说明 |
 |---|---|
-| `--root` | 数据集 `R1` 目录（默认绝对路径，见第 0 节） |
+| `--root` | 数据集 `R1` 目录（默认仓库内 `Dataset/OWAT-1_20261201/R1`，见第 0 节） |
 | `--mode` / `--preset` | `full`/`eval`；`precision`/`balanced`/`detect`（显式超参优先于预设） |
 | `--base` / `--loss` | 网络宽度（8/16/32）/ 损失（l1,wl1,softiou） |
 | `--class-weights` | `wl1` 分档权重 `bg,dim,dead,bright`，默认 `1,4,16,8` |
-| `--augment` / `--no-augment` | 随机翻转增强，**默认开启**（X/Y 坐标通道同步变号，见设计说明 6.3 节） |
+| `--augment` / `--no-augment` | 随机翻转增强（**默认关闭**，X/Y 坐标通道同步变号，见设计说明 6.3 节） |
 | `--convs` / `--kernel` / `--pad` | 结构消融开关（默认 1 / 3 / circular，取消融最优值） |
 | `--tag` / `--out` | 产物名（默认 `full_W`、`cnn_W`）与 ckpt 目录（默认 `result/ckpt/`） |
 | `--device` | 如 `cuda:0`；缺省自动选可用 GPU，否则 CPU |
 
 默认配置 = 消融最优口径（`precision`：**base32 + L1**，见 `result/out/ablation_report.md`）。
-超参冻结（与 `../exp/scheme1_cnn` 一致）：50 epoch / batch 8 / 192×192 / crops 2 /
-lr 1e-3 + cosine / seed 0。
+超参（与 `../exp/scheme1_cnn` 冻结协议一致；`epochs` 于 2026-12-02 由 50 上调为 100）：
+100 epoch / batch 8 / 192×192 / crops 2 / lr 1e-3 + cosine / seed 0。
 
 **产物**：`result/ckpt/full_W.pt`，231,617 参数（默认 base32；ckpt 内嵌结构信息，
 `infer.py` 加载时自动还原，旧版裸 state_dict 权重仍兼容）。
@@ -161,10 +163,10 @@ DeCrossTalkCNN/
 | `doc/model_structure.md` | `Net` 逐层参数、结构图与消融构造参数 |
 | `doc/draw_net.py` | 绘制 `doc/net_structure.png`（`python doc/draw_net.py`） |
 
-> **产物与外部数据不在仓库内**：`Dataset/`（数据集，在仓库上级目录）与 `result/`
+> **产物与外部数据不在仓库内**：`Dataset/`（数据集，在仓库内但 `*.tif` 不入库）与 `result/`
 > （权重、日志、推理输出）均被 `.gitignore` 排除——唯 `result/out/*.json`（验收指标）
-> 例外保留入库。文档引用的 `result/out/ablation_report.md`、`result/out/cnn_W.json`
-> 为本地产物；没有它们也能按第 2、3 节跑通全流程，验收数字已抄录在本文件第 5 节
+> 例外保留入库（`result/out/cnn_W.json` 即如此）。消融报告
+> `result/out/ablation_report.md` 为本地产物、未入库；验收数字已抄录在本文件第 5 节
 > 与 `doc/代码设计说明.md` 第 10 节。
 
 > 代码为面向对象结构：`model/dataset.py` → `OWATDataset` / `InputBuilder` / `PanelSplitter`，
@@ -174,16 +176,17 @@ DeCrossTalkCNN/
 
 ## 5. 验收结果（留一面板交叉验证）
 
-29 折、每折留出一块面板、测试面板从未参与训练（`run_eval.py` 实测，来源
-`result/out/cnn_W.json`，本地产物未入库；同表见 `doc/代码设计说明.md` 第 10.1 节）：
+29 折、每折留出一块面板、测试面板从未参与训练（`train.py --mode eval` 实测，
+来源 `result/out/cnn_W.json`（100 epoch 口径，已入库）；同表见 `doc/代码设计说明.md`
+第 10.1 节）：
 
 | 指标 | 不处理（identity） | 本方案 CNN | 相对改善 |
 |---|---|---|---|
-| `relmae_free` 均值 | 3.817 % | **1.631 %** | 误差降低约 **57%**（≈2.3×） |
-| `relmae_free` 最差折 | 2.759 % | 2.599 % | — |
-| `relmae_bf` 均值 | — | **1.473 %** | 去行带后更低 |
+| `relmae_free` 均值 | 3.817 % | **1.609 %** | 误差降低约 **58%**（≈2.4×） |
+| `relmae_free` 最差折 | 4.519 % | **2.556 %** | 最差面板也被压到 2.6% 以下 |
+| `relmae_bf` 均值 | — | **1.453 %** | 去行带后更低 |
 
-（单折 smoke：留出 R026608A07AL08 时，identity 4.475 % → CNN 1.584 % / 1.493 %）
+（单折 smoke：留出 R026608A07AL08 时，identity 4.475 % → CNN 1.543 % / 1.477 %）
 
 ## 6. 下游：亮暗点检测（detect.py）
 

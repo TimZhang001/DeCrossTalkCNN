@@ -81,15 +81,21 @@ class OWATDataset:
 
     # ---- 发现
     def discover(self):
-        """扫描数据集，返回 PanelSample 列表（只保留 Merge 与 W255 都齐全的组）。"""
+        """扫描数据集，返回 PanelSample 列表（只保留 Merge 与 W255 都齐全的组）。
+
+        排除推理/检测产生的旁路文件（*_decnn.tif / *_c.tif / *_tier.tif）——
+        它们同样含 "W255"/"Brt_Merge" 字样，误选会导致输入/真值错位。
+        """
         out = []
         for name in sorted(os.listdir(self.root)):
             d = os.path.join(self.root, name, 'BrtImage')
             if not os.path.isdir(d):
                 continue
-            files  = os.listdir(d)
+            files = [f for f in os.listdir(d)
+                     if not any(k in f for k in ('_decnn', '_tier'))   # 检测/推理旁路文件
+                     and not f.endswith('_c.tif')]                      # 系数图旁路文件
             merges = [f for f in files if 'Brt_Merge' in f]
-            w255s  = [f for f in files if 'W255' in f]
+            w255s = [f for f in files if 'W255' in f]
             if merges and w255s:
                 out.append(PanelSample(ch='W', panel=name, shot=1, dir=d,
                                        merge=os.path.join(d, merges[0]),

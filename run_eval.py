@@ -5,7 +5,7 @@
     python run_eval.py --gpus 4   # 显式指定进程数
 
 等价于 train.py --mode eval（Experiment.run_eval），但把 29 折摊到多块 GPU 上并行，
-约 3 分钟跑完。每折直接用 TrainConfig() 默认值（冻结超参），保证与单卡版严格一致。
+约 7 分钟跑完（epochs=100）。每折直接用 TrainConfig() 默认值（冻结超参），保证与单卡版严格一致。
 结果写 result/out/cnn_W.json，并在 stdout 汇总 relmae / relmae_bf / identity。
 """
 import argparse
@@ -19,7 +19,7 @@ import numpy as np
 import torch
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = r'D:\zhangss\DeepSeek\MicroLED去串扰\Dataset\OWAT-1_20261201\R1'
+ROOT = os.path.join(HERE, 'Dataset', 'OWAT-1_20261201', 'R1')   # 数据集随仓库：Dataset/ 在仓库根目录
 
 sys.path.insert(0, HERE)
 import train as T              # noqa: E402

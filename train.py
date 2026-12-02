@@ -41,7 +41,7 @@ import model.dataset as D
 import model.model as M
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = r'D:\zhangss\DeepSeek\MicroLED去串扰\Dataset\OWAT-1_20261201\R1'
+ROOT = os.path.join(HERE, 'Dataset', 'OWAT-1_20261201', 'R1')   # 数据集随仓库：Dataset/ 在仓库根目录
 
 
 # --------------------------------------------------------------- 配置

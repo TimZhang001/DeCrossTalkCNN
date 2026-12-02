@@ -1,6 +1,6 @@
 # DeCrossTalkCNN 网络结构说明（model/model.py）
 
-> 依据 `model/model.py` 中 `Net` 类整理。默认配置：`cin=3, base=16, out_param='coef', skip=True, convs=1, kernel=3, pad='circular'`，参数量 **58209**。
+> 依据 `model/model.py` 中 `Net` 类整理。默认配置：`cin=3, base=16, skip=True, convs=1, kernel=3, pad='circular'`，参数量 **58209**。
 >
 > 注意区分两个"默认"：`Net()` 的构造默认是 `base=16`（参考结构，即本文参数表）；
 > **训练默认 `train.TrainConfig.base=32`，参数量 231,617**（`python train.py` 落盘时的
@@ -19,7 +19,7 @@ MicroLED 面板去串扰（de-crosstalk）回归网络：输入是每个像素�
 | 填充方式 | **循环填充 circular padding** | 面板边缘没有"黑边"，零填充会让网络把边界误学成暗角 |
 | 网络形态 | 轻量 U-Net（2 次下采样 + 2 次上采样 + skip） | 既看全局（低分辨率大感受野），又保逐像素细节 |
 | Head 初始化 | **全零初始化** | 训练起点等价于"不校正"，避免初始阶段破坏输入 |
-| 输出参数化 | 乘性系数 `coef`（默认） | 校正量天然围绕 1.0 波动，`tanh` 有界，训练稳定 |
+| 输出形式 | 乘性系数 `c = 1+0.5·tanh(d)`，`pred = (1+u)·c` | 校正量天然围绕 1.0 波动，`tanh` 有界，训练稳定 |
 
 ---
 
@@ -99,25 +99,28 @@ total                = 58209   ✓ 与 `python model/model.py` 输出一致
 最近邻插值放大 2× 后与编码器同尺度特征 `torch.cat` 拼接，再送入 `d2/d1`。`skip=False` 时去掉拼接，`d2/d1` 的输入通道自动减小（`4c` / `2c`）。
 
 ### 4.5 Head 零初始化
-`nn.init.zeros_(head.weight)` 和 `zeros_(head.bias)`：训练开始时 `d ≡ 0`，配合输出参数化得到"恒等起点"（见下节），网络从"不做任何校正"平滑学到校正量。
+`nn.init.zeros_(head.weight)` 和 `zeros_(head.bias)`：训练开始时 `d ≡ 0`，配合 `c=1+0.5·tanh(d)` 得到"恒等起点"（见下节），网络从"不做任何校正"平滑学到校正量。
 
 ### 4.6 可选的第二层卷积 `convs>1`
 `e1b/e2b/e3b/d2b/d1b` 仅在 `convs>1` 时创建；`convs=1`（默认）**不注册任何模块**，从而保持旧 checkpoint 的 `state_dict` key 完全不变（向后兼容）。
 
 ---
 
-## 5. 输出参数化 `output()`
+## 5. 输出变换 `output()`
 
 `forward()` 只返回 raw 值 `d`；`output(x, uin=None)` 再把它变成最终预测 `pred`，并返回辅助量 `aux`（供训练正则）。
 其中 `uin` 默认取 `x[:, 0:1] / 10.0`（即输入通道 0 的 `10·u` 还原为 `u`）。
 
-| `out_param` | 公式 | 训练起点（d=0 时） | 说明 |
+| 步骤 | 公式 | 训练起点（d=0 时） | 说明 |
 |---|---|---|---|
-| `coef`（默认） | `c = 1 + 0.5·tanh(d)`，`pred = (1+u)·c` | `pred = 1+u`，`aux = c ≡ 1` | 乘性校正，`c ∈ (0.5, 1.5)` |
-| `resid` | `pred = 1 + u + 0.5·tanh(d)` | `pred = 1+u` | 加性残差，幅度有界 ±0.5 |
-| `log` | `pred = exp(log1p(u) + 0.5·tanh(d))` | `pred = 1+u` | 对数域增益，保证输出为正 |
+| 系数 | `c = 1 + 0.5·tanh(d)` | `c ≡ 1` | 乘性校正，`c ∈ (0.5, 1.5)` |
+| 输出 | `pred = (1+u)·c` | `pred = 1+u` | `aux = c` 供正则；恒等起点 |
 
-三种方式的共同点：**`tanh` 有界 + head 零初始化 ⇒ 初始预测恒等于输入基线 `1+u`**，网络只学"偏离量"。
+**`tanh` 有界 + head 零初始化 ⇒ 初始预测恒等于输入基线 `1+u`**，网络只学"偏离量"。
+
+> 历史备注：曾有 `resid`（加性残差）/ `log`（对数域增益）两种备选参数化
+> （`out_param` 构造参数），2026-12-02 已删除，只保留乘性系数路径；
+> 旧 ckpt 携带的 `out_param='coef'` 字段在 `Net.load()` 中校验后忽略。
 
 ---
 
@@ -127,15 +130,15 @@ total                = 58209   ✓ 与 `python model/model.py` 输出一致
 |---|---|---|---|
 | `cin` | 3 | 任意 | 输入通道数（由 `model.dataset.InputBuilder.build()` 拼 `[10u, X, Y]` 决定） |
 | `base` | 16 | 8/32… | 通道基数，各层宽度 = base·{1,2,4}，参数量按平方级变化（对照见第 3 节） |
-| `out_param` | `'coef'` | `'resid'`, `'log'` | 输出参数化方式（第 5 节） |
 | `skip` | `True` | `False` | 是否使用 U-Net 跳连；关闭后 `d2` 输入 64ch、`d1` 输入 32ch |
 | `convs` | 1 | 2, 3… | 每级卷积次数；>1 时追加 `*b` 层（state_dict key 变化） |
 | `kernel` | 3 | 5 | 卷积核大小；5 时参数量 ×(25/9)，感受野更大 |
 | `pad` | `'circular'` | `'zeros'` | 循环填充 vs 零填充 |
 
 > 注意：`kernel=5` 或 `convs>1` 会改变参数量，需重新训练；`convs`、`kernel`、`pad` 的默认取值保证了与既有 `ckpt/` 权重的 key/形状兼容。
-> 训练侧的结构超参由 `train.TrainConfig`（`base` / `out_param` / `convs` / `kernel` / `pad` / `no_skip`）
-> 下发给 `Net`，CLI 同名参数（`--base`、`--no-skip`…）自动跟随；`Net.save()` 把整套结构写进
+> 训练侧的结构超参由 `train.TrainConfig`（`base` / `convs` / `kernel` / `pad`）
+> 下发给 `Net`（跳连固定启用），CLI 同名参数（`--base`、`--convs`…）自动跟随；
+> `Net.save()` 把整套结构写进
 > ckpt 的 `arch`，`Net.load()` 据此还原，换结构训练出的权重不会被误载。
 
 ---
