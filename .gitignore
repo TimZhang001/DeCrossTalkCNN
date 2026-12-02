@@ -1,0 +1,44 @@
+# ============================================================
+# DeCrossTalkCNN 忽略规则
+# 原则：源码与文档入库；训练/推理产物与缓存不入库（均可由脚本重新生成）。
+# ============================================================
+
+# ---- Python 运行时缓存 ----
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ipynb_checkpoints/
+
+# ---- 虚拟环境 ----
+.venv/
+venv/
+env/
+
+# ---- 编辑器 / IDE ----
+.vscode/
+.idea/
+*.swp
+
+# ---- 训练 / 推理产物（可再生：train.py / run_eval.py / infer.py）----
+# 模型权重（full_W.pt、cnn_W_*.pt 等）。如需保留部署权重可：
+#   git add -f ckpt/full_W.pt
+ckpt/
+# 推理 / 检测输出图（*_decnn.tif、*_c.tif、*_tier.tif）
+results/
+
+# ---- 实验产物 out/：日志忽略，验收指标 json 保留（README 引用的验收证据）----
+out/*
+!out/*.json
+
+# ---- 大体积二进制 / 数据兜底（数据集在仓库外的 Dataset/ 目录）----
+*.pt
+*.tif
+*.tiff
+*.log
+
+# ---- 操作系统杂项 ----
+.DS_Store
+Thumbs.db
+Desktop.ini
+~$*
