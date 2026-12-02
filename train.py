@@ -52,7 +52,7 @@ class TrainConfig:
     size: int = 192                  # patch 边长
     batch: int = 8
     crops: int = 2                   # 每 epoch 每张图的 patch 数
-    epochs: int = 100
+    epochs: int = 200
     lr: float = 1e-3
     base: int = 32                   # 网络通道基数（消融 base32 最优：relmae 1.617/1.458，IOU 也最稳）
     loss: str = 'l1'                 # l1 / wl1 / softiou

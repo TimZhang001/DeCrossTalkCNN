@@ -13,7 +13,9 @@
 
 **文档导航**：本文件（快速上手 / 数据约定 / 验收结果）·
 [`doc/代码设计说明.md`](doc/代码设计说明.md)（整体设计思想与关键决策）·
-[`doc/model_structure.md`](doc/model_structure.md)（网络逐层参数与结构图）。
+[`doc/model_structure.md`](doc/model_structure.md)（网络逐层参数与结构图）·
+[`doc/实验报告_三数据集_简明版.md`](doc/实验报告_三数据集_简明版.md)（方法 + 实验一/二设计 + 对比图）·
+[`doc/实验报告_三数据集.md`](doc/实验报告_三数据集.md)（详细版，逐面板明细）。
 
 ---
 
@@ -144,7 +146,9 @@ DeCrossTalkCNN/
 ├── result/                                     # 产物目录（已 gitignore，见下）
 │   ├── ckpt/         权重（full_W.pt、cnn_W_*.pt）
 │   └── out/          实验 json / 报告（验收 json 例外入库）
-├── doc/                                        # 设计文档与网络结构图
+├── experiments/                                # 实验驱动与报告生成（run_experiments / make_report）
+├── Dataset/                                    # 数据集（*.tif 不入库）
+├── doc/                                        # 设计文档、实验报告与网络结构图
 └── README.md
 ```
 
@@ -161,6 +165,9 @@ DeCrossTalkCNN/
 | `README.md` | 本文件：快速上手 / 数据约定 / 验收结果 |
 | `doc/代码设计说明.md` | 全部源码的设计思想、关键决策与实测效果 |
 | `doc/model_structure.md` | `Net` 逐层参数、结构图与消融构造参数 |
+| `doc/实验报告_三数据集.md` | 详细版：N-1 + 单源跨域 + 双源训练的逐面板明细与全部检测表 |
+| `doc/实验报告_三数据集_简明版.md` | 简明图文版：方法 + 实验一/二设计与对比图（图在 `doc/figs/`） |
+| `experiments/run_experiments.py` / `make_report.py` / `make_figs.py` / `md2pdf.py` | 实验驱动、详细报告、对比图与 PDF 生成（结果 JSON 在 `result/report/`） |
 | `doc/draw_net.py` | 绘制 `doc/net_structure.png`（`python doc/draw_net.py`） |
 
 > **产物与外部数据不在仓库内**：`Dataset/`（数据集，在仓库内但 `*.tif` 不入库）与 `result/`
