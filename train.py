@@ -3,7 +3,7 @@
 
 类一览（扩展点见各类 docstring）
 --------------------------------
-TrainConfig   超参 dataclass；**默认值 = out/ablation_report.md 推荐的精度优先口径
+TrainConfig   超参 dataclass；**默认值 = result/out/ablation_report.md 推荐的精度优先口径
               （base32 + l1）**，run_eval 直接 TrainConfig() 复用。
               加字段即自动获得同名 CLI 参数（--in-ch 之类横线命名自动生成）。
 PRESETS       消融报告第 5 节三种推荐口径（precision / balanced / detect），
@@ -16,9 +16,9 @@ Experiment    串联 数据集 -> 训练 -> 评估 -> 落盘 的完整实验。
 
 两种模式
 --------
-`--mode eval`  逐块面板留一，训练 ckpt/cnn_W_<面板>.pt，报每折精度。
+`--mode eval`  逐块面板留一，训练 result/ckpt/cnn_W_<面板>.pt，报每折精度。
                **这是判断"新面板能到多少"的唯一依据。**
-`--mode full`  不划折，用全部数据训练一个最终模型 ckpt/full_W.pt —— **部署用这个**。
+`--mode full`  不划折，用全部数据训练一个最终模型 result/ckpt/full_W.pt —— **部署用这个**。
 
 用法
 ----
@@ -47,15 +47,14 @@ ROOT = r'D:\zhangss\DeepSeek\MicroLED去串扰\Dataset\OWAT-1_20261201\R1'
 # --------------------------------------------------------------- 配置
 @dataclass
 class TrainConfig:
-    """训练超参。默认值 = 消融最优口径（base32 + l1，见 PRESETS 与 out/ablation_report.md）。"""
+    """训练超参。默认值 = 消融最优口径（base32 + l1，见 PRESETS 与 result/out/ablation_report.md）。"""
     seed: int = 0
     size: int = 192                  # patch 边长
     batch: int = 8
     crops: int = 2                   # 每 epoch 每张图的 patch 数
-    epochs: int = 50
+    epochs: int = 100
     lr: float = 1e-3
     base: int = 32                   # 网络通道基数（消融 base32 最优：relmae 1.617/1.458，IOU 也最稳）
-    out_param: str = 'coef'          # coef / resid / log
     loss: str = 'l1'                 # l1 / wl1 / softiou
     class_weights: str = None        # wl1 用：bg,dim,dead,bright
     coef_reg: float = 0.02
@@ -64,11 +63,8 @@ class TrainConfig:
     convs: int = 1                   # 每级卷积次数
     kernel: int = 3                  # 卷积核大小
     pad: str = 'circular'            # circular / zeros
-    no_skip: bool = False            # 关闭 U-Net 跳连
 
     def __post_init__(self):
-        if self.out_param not in ('coef', 'resid', 'log'):
-            raise ValueError(f'out_param {self.out_param!r} 不合法')
         if self.loss not in LOSS_REGISTRY:
             raise ValueError(f'loss {self.loss!r} 不合法，可选 {list(LOSS_REGISTRY)}')
         if self.kernel not in (3, 5):
@@ -80,7 +76,7 @@ class TrainConfig:
 
 
 # --------------------------------------------------------------- 预设（消融报告推荐口径）
-# 出处：out/ablation_report.md 第 5 节。--preset 选其一打底，显式 CLI 超参覆盖预设；
+# 出处：result/out/ablation_report.md 第 5 节。--preset 选其一打底，显式 CLI 超参覆盖预设；
 # 不带 --preset 时用 TrainConfig 默认值（即 precision 口径）。数值为 29 折实测。
 PRESETS = {
     'precision': dict(base=32, loss='l1'),       # 纯去串扰精度优先：relmae 1.617/1.458，IOU 也最稳
@@ -107,8 +103,7 @@ class Trainer:
     def make_net(self, cin):
         """按配置构建网络。"""
         c = self.cfg
-        return M.Net(cin, c.base, out_param=c.out_param, skip=not c.no_skip,
-                     convs=c.convs, kernel=c.kernel, pad=c.pad).to(self.device)
+        return M.Net(cin, c.base, convs=c.convs, kernel=c.kernel, pad=c.pad).to(self.device)
 
     def fit(self, xs, ts, net=None):
         """xs: (n,C,H,W) 或 (n,H,W) 的 u；ts: (n,H,W) 真值。返回训练好的 net。"""
@@ -152,12 +147,12 @@ class Trainer:
         会随 patch 内容漂移，破坏与检测标准的口径一致（历史教训见 SoftIoULoss）。
         """
         cfg = self.cfg
-        n = len(xs)
-        ys = rng.integers(0, D.H - cfg.size, cfg.batch)
+        n   = len(xs)
+        ys  = rng.integers(0, D.H - cfg.size, cfg.batch)
         x0s = rng.integers(0, D.W - cfg.size, cfg.batch)
-        ii = rng.integers(0, n, cfg.batch)
-        ub = np.empty((cfg.batch, xs.shape[1], cfg.size, cfg.size), np.float32)
-        tb = np.empty((cfg.batch, 1, cfg.size, cfg.size), np.float32)
+        ii  = rng.integers(0, n, cfg.batch)
+        ub  = np.empty((cfg.batch, xs.shape[1], cfg.size, cfg.size), np.float32)
+        tb  = np.empty((cfg.batch, 1, cfg.size, cfg.size), np.float32)
         for b in range(cfg.batch):
             i, y0, x0 = ii[b], ys[b], x0s[b]
             patch = xs[i, :, y0:y0 + cfg.size, x0:x0 + cfg.size].copy()
@@ -173,11 +168,11 @@ class Trainer:
         坐标是绝对坐标，图像翻过去之后坐标必须跟着变，否则"位置→增益"映射被破坏。"""
         if rng.random() < 0.5:
             patch = np.flip(patch, axis=2).copy()
-            tp = np.flip(tp, axis=1).copy()
+            tp    = np.flip(tp, axis=1).copy()
             patch[1] *= -1.0
         if rng.random() < 0.5:
             patch = np.flip(patch, axis=1).copy()
-            tp = np.flip(tp, axis=0).copy()
+            tp    = np.flip(tp, axis=0).copy()
             patch[2] *= -1.0
         return patch, tp
 
@@ -234,7 +229,7 @@ class Evaluator:
 class Experiment:
     """完整实验：数据集 -> 训练 -> 评估 -> 落盘。
 
-    mode='full'  全部面板训练一个部署模型 ckpt/full_W.pt（部署用这个）
+    mode='full'  全部面板训练一个部署模型 result/ckpt/full_W.pt（部署用这个）
     mode='eval'  按面板留一交叉验证（判断"新面板能到多少"的唯一依据）
     """
 
@@ -249,6 +244,7 @@ class Experiment:
         if not self.samples:
             raise SystemExit('没有找到数据，检查 root')
         self.out_dir = out_dir or os.path.join(HERE, 'result', 'ckpt')
+        os.makedirs(self.out_dir, exist_ok=True)   # run_eval 的 worker 直接构造 Experiment，需自建目录
         self.tag = tag
         self.builder = builder or D.InputBuilder()
 
@@ -259,7 +255,7 @@ class Experiment:
         return Trainer(self.cfg, self.device, self.builder, log=log).fit(xs, ts)
 
     def run_full(self):
-        """全部数据训练 -> ckpt/<tag>.pt；再对全部样本评估。"""
+        """全部数据训练 -> result/ckpt/<tag>.pt；再对全部样本评估。"""
         tag = self.tag or f'full_{self.ch_str}'
         t0 = time.time()
         net = self.train(self.samples, log=f'[full {self.ch_str}]')
@@ -311,13 +307,11 @@ class Experiment:
 FIELD_HELP = {
     'base': '网络通道基数（消融 8/16/32，32 最优）',
     'class_weights': 'wl1 用：bg,dim,dead,bright；默认 1,4,16,8',
-    'out_param': '输出参数化：coef / resid / log',
     'loss': '损失：l1 / wl1 / softiou',
     'augment': '随机水平/垂直翻转（X/Y 坐标通道同步变号）',
     'convs': '每级卷积次数',
     'kernel': '卷积核大小',
     'pad': '填充方式：circular / zeros',
-    'no_skip': '关闭 U-Net 跳连',
 }
 
 
@@ -342,7 +336,10 @@ def build_argparser():
         name = f.name.replace('_', '-')
         help_ = FIELD_HELP.get(f.name, '')
         if f.type is bool:
-            ap.add_argument(f'--{name}', action='store_true', help=help_)
+            # default=None：不传参时回落到 TrainConfig 默认值（否则 store_true 的
+            # False 默认会恒定覆盖 dataclass 默认）；BooleanOptionalAction 提供 --no-x
+            ap.add_argument(f'--{name}', action=argparse.BooleanOptionalAction,
+                            default=None, help=help_)
         else:
             ap.add_argument(f'--{name}', type=f.type, default=None, help=help_)
     return ap
@@ -361,7 +358,7 @@ def main():
     os.makedirs(os.path.join(HERE, 'result', 'out'), exist_ok=True)   # json 落盘目录（默认不含）
 
     print(f'[cfg] preset={a.preset or "default"}  base={cfg.base} loss={cfg.loss} '
-          f'out_param={cfg.out_param}  coef_reg={cfg.coef_reg}', flush=True)
+          f'coef_reg={cfg.coef_reg}', flush=True)
     exp = Experiment(cfg=cfg, root=a.root, out_dir=a.out, tag=tag,
                      channels=(a.channels,), device=device)
     print(f'[data] {len(exp.samples)} 组  ({a.channels})  in=3ch [10u,X,Y]  '

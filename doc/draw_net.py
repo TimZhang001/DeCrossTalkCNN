@@ -119,7 +119,7 @@ box('up1',  7.40, B, 1.6, 1.5, 'Interp ×2', 'nearest\n(32,192,192)', 'up')
 box('cat1', 5.45, B, 1.5, 1.5, 'cat', 'u2+x1\n48ch', 'cat')
 box('d1',   3.15, B, 2.3, 1.5, 'd1  Conv 48→16 k3', 'circular+ReLU\n(16,192,192)  6928', 'dec')
 box('head', 0.75, B, 1.7, 1.5, 'head 1×1', '零初始化\n(1,192,192)  17', 'head')
-box('out', -1.55, B, 2.1, 1.5, '输出 pred', 'coef 模式\npred=(1+u)·c\nc=1+0.5·tanh d', 'io')
+box('out', -1.55, B, 2.1, 1.5, '输出 pred', 'pred=(1+u)·c\nc=1+0.5·tanh d', 'io')
 
 h_arrow_rev('up2', 'cat2')
 h_arrow_rev('cat2', 'd2')
@@ -155,7 +155,7 @@ ax.text(X0 + 0.1, -0.55,
         '每级卷积: circular pad → Conv k×k → ReLU；参数量 448 + 4640 + 18496 + 27680 + 6928 + 17 = 58209',
         fontsize=9.5, color='#37474F', ha='left', va='center')
 ax.text(X0 + 0.1, -0.88,
-        'head 零初始化 => 训练起点 d=0 => pred = 1+u（恒等起点）；forward() 返回 raw d，output() 再做 coef/resid/log 变换',
+        'head 零初始化 => 训练起点 d=0 => pred = 1+u（恒等起点）；forward() 返回 raw d，output() 再做 c=1+0.5·tanh(d) 变换',
         fontsize=9.5, color='#37474F', ha='left', va='center')
 
 fig.tight_layout()

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """DeCrossTalkCNN 库包：模型与数据层模块。
 
-model.py     Net 网络定义（coef/resid/log 输出参数化、消融构造参数、ckpt 存取）
+model.py     Net 网络定义（乘性系数输出 pred=(1+u)·c、消融构造参数、ckpt 存取）
 dataset.py   OWATDataset / InputBuilder / PanelSplitter / ImageIO / PanelSample
 loss.py      BaseLoss 及子类 + LOSS_REGISTRY（分档阈值与 detect.py 共用）
 metrics.py   Metrics：relmae_free / relmae_bf / corr

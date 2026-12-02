@@ -29,10 +29,10 @@ out = pred×mean(w)）。零均值的中间量（u = w/mean(w)−1）不能直�
     python detect.py --in out_demo
 
     # 从 W255 现场去串扰 + 检测
-    python detect.py --in <.../xxx_W255_cBrt_Org.tif> --ckpt ckpt/full_W.pt
+    python detect.py --in <.../xxx_W255_cBrt_Org.tif> --ckpt result/ckpt/full_W.pt
 
     # 全套：现场去串扰 + 与原图对比 + 真值评分 + 导出档位图
-    python detect.py --in <目录> --ckpt ckpt/full_W.pt --raw --score --save-tier
+    python detect.py --in <目录> --ckpt result/ckpt/full_W.pt --raw --score --save-tier
 """
 import argparse
 import glob

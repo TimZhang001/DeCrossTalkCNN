@@ -5,10 +5,8 @@
     u   = w255/mean(w255) - 1（±0.1 量级，乘 10 后与坐标同量级）
     X/Y = 整幅图绝对归一化坐标（±1）
 
-输出参数化（`out_param`）：
-    coef   c = 1 + 0.5·tanh(d)，pred = (1+u)·c；初始 c≡1（默认）
-    resid  pred = 1 + u + 0.5·tanh(d)；初始 pred=1+u
-    log    pred = exp(log1p(u) + 0.5·tanh(d))；初始 pred=1+u
+输出（固定为乘性系数，原 resid / log 变体已删除）：
+    c = 1 + 0.5·tanh(d)，pred = (1+u)·c；head 零初始化时 c≡1（恒等起点）
 
 结构（默认，每级 1 次 circular 卷积 + ReLU）：
     cin → 16 → pool → 32 → pool → 64 → up + skip → 32 → up + skip → 16 → 1×1 head
@@ -29,15 +27,13 @@ def cpad(x, p=1):
 
 
 class Net(nn.Module):
-    def __init__(self, cin=3, base=16, out_param='coef', skip=True,
+    def __init__(self, cin=3, base=16, skip=True,
                  convs=1, kernel=3, pad='circular'):
         super().__init__()
-        assert out_param in ('coef', 'resid', 'log')
         assert pad in ('circular', 'zeros')
         assert convs >= 1 and kernel in (3, 5)
         self.cin = int(cin)
         self.base = int(base)
-        self.out_param = out_param
         self.skip = bool(skip)
         self.convs = int(convs)
         self.kernel = int(kernel)
@@ -70,7 +66,7 @@ class Net(nn.Module):
         return F.relu(conv(self._pad(x)))
 
     def forward(self, x):
-        """返回 raw head 输出 d（未做 coef/resid/log 变换）。"""
+        """返回 raw head 输出 d（未做输出变换）。"""
         x1 = self._conv(self.e1, x)
         x2 = self._conv(self.e2, F.avg_pool2d(x1, 2))
         x3 = self._conv(self.e3, F.avg_pool2d(x2, 2))
@@ -91,35 +87,34 @@ class Net(nn.Module):
     def output(self, x, uin=None):
         """把 raw d 变成 pred；返回 (pred, aux)。
 
-        aux 对 coef 是 c，对 resid/log 是残差/对数增益，训练正则用。
+        pred = (1+u)·c，aux = c = 1 + 0.5·tanh(d)（训练正则用）。
         """
         if uin is None:
             uin = x[:, 0:1] / 10.0
         d = self.forward(x)
-        if self.out_param == 'coef':
-            aux = 1.0 + 0.5 * torch.tanh(d)
-            pred = (1.0 + uin) * aux
-        elif self.out_param == 'resid':
-            aux = 0.5 * torch.tanh(d)
-            pred = 1.0 + uin + aux
-        else:  # log
-            aux = 0.5 * torch.tanh(d)
-            pred = torch.exp(torch.log1p(uin.clamp(min=-0.999)) + aux)
-        return pred, aux
+        c = 1.0 + 0.5 * torch.tanh(d)
+        pred = (1.0 + uin) * c
+        return pred, c
 
     # ------------------------------------------------- 存取
     @classmethod
     def load(cls, path, device=None, **kw):
         """从 ckpt 加载网络并放到 device（缺省 cpu）；kw 可覆盖结构参数
-        （cin/base/out_param/skip/convs/kernel/pad）。
+        （cin/base/skip/convs/kernel/pad）。输出已固定为 coef 参数化：
+        旧 ckpt / 旧调用携带的 out_param 字段校验为 coef 后忽略。
 
         新格式 ckpt 由 save() 内嵌 arch，加载时自动还原结构（base32 等无需手填）；
         旧格式是裸 state_dict——base 按 e1 输出通道推断，其余结构取 kw/类默认。
         """
+        if kw.pop('out_param', 'coef') != 'coef':
+            raise ValueError('输出参数化已固定为 coef，不再支持 resid/log')
         dev = torch.device(device or 'cpu')
         obj = torch.load(path, map_location=dev)
         if isinstance(obj, dict) and 'state_dict' in obj and 'arch' in obj:
             arch = dict(obj['arch'])
+            op = arch.pop('out_param', 'coef')
+            if op != 'coef':
+                raise ValueError(f'ckpt 的 out_param={op!r} 不受支持：输出参数化已固定为 coef')
             arch.update(kw)
             net = cls(**arch)
             net.load_state_dict(obj['state_dict'])
@@ -131,7 +126,7 @@ class Net(nn.Module):
 
     def save(self, path):
         """保存 ckpt（state_dict + 结构 arch）到 path；旧版裸 state_dict 仍可被 load 读取。"""
-        arch = dict(cin=self.cin, base=self.base, out_param=self.out_param,
+        arch = dict(cin=self.cin, base=self.base,
                     skip=self.skip, convs=self.convs, kernel=self.kernel, pad=self.pad)
         torch.save(dict(state_dict=self.state_dict(), arch=arch), path)
 

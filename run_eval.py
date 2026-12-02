@@ -6,7 +6,7 @@
 
 等价于 train.py --mode eval（Experiment.run_eval），但把 29 折摊到多块 GPU 上并行，
 约 3 分钟跑完。每折直接用 TrainConfig() 默认值（冻结超参），保证与单卡版严格一致。
-结果写 out/cnn_W.json，并在 stdout 汇总 relmae / relmae_bf / identity。
+结果写 result/out/cnn_W.json，并在 stdout 汇总 relmae / relmae_bf / identity。
 """
 import argparse
 import json

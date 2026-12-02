@@ -89,9 +89,10 @@ python train.py --mode full --preset detect      # base16+softiou：dark IOU 0.2
 |---|---|
 | `--root` | 数据集 `R1` 目录（默认绝对路径，见第 0 节） |
 | `--mode` / `--preset` | `full`/`eval`；`precision`/`balanced`/`detect`（显式超参优先于预设） |
-| `--base` / `--loss` / `--out-param` | 网络宽度（8/16/32）/ 损失（l1,wl1,softiou）/ 输出参数化（coef,resid,log） |
+| `--base` / `--loss` | 网络宽度（8/16/32）/ 损失（l1,wl1,softiou） |
 | `--class-weights` | `wl1` 分档权重 `bg,dim,dead,bright`，默认 `1,4,16,8` |
-| `--augment` / `--no-skip` / `--convs` / `--kernel` / `--pad` | 结构与训练消融开关（默认关闭 / 取消融最优值） |
+| `--augment` / `--no-augment` | 随机翻转增强，**默认开启**（X/Y 坐标通道同步变号，见设计说明 6.3 节） |
+| `--convs` / `--kernel` / `--pad` | 结构消融开关（默认 1 / 3 / circular，取消融最优值） |
 | `--tag` / `--out` | 产物名（默认 `full_W`、`cnn_W`）与 ckpt 目录（默认 `result/ckpt/`） |
 | `--device` | 如 `cuda:0`；缺省自动选可用 GPU，否则 CPU |
 

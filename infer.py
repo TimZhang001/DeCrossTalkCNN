@@ -3,8 +3,8 @@
 
 输入只要 **全亮图 W255**（不需要 Merge）。
 
-    python infer.py --ckpt ckpt/full_W.pt --in <目录或单文件> --out <输出目录>
-    python infer.py --ckpt ckpt/full_W.pt --in <目录> --out <目录> --save-c --score
+    python infer.py --ckpt result/ckpt/full_W.pt --in <目录或单文件> --out <输出目录>
+    python infer.py --ckpt result/ckpt/full_W.pt --in <目录> --out <目录> --save-c --score
 
 流程（Predictor）
 ----------------
@@ -57,7 +57,7 @@ class Predictor:
     # ---- 文件发现
     @staticmethod
     def auto_ckpt(ch='W'):
-        """缺省按通道自动选 ckpt/full_*。"""
+        """缺省按通道自动选 result/ckpt/full_*。"""
         for tag in (f'full_{ch}', 'full_W'):
             p = os.path.join(HERE, 'result', 'ckpt', tag + '.pt')
             if os.path.isfile(p):
