@@ -29,10 +29,27 @@ from dataclasses import dataclass
 import numpy as np
 from PIL import Image
 
-# 图像固定尺寸（H = 行数，W = 列数）
+# 默认图像尺寸（OWAT-1：H = 行数，W = 列数）。
+# OWAT-0 为 768×576，OWATDataset 会从首个样本推断实际 H/W 并写入实例。
 H, W = 512, 400
 
 CHANNELS = ('W',)
+OWAT0_CHANNELS = ('R', 'G', 'B')
+
+
+def parse_owat0_name(name):
+    """从 'R-1BY12-AOI22-0603' 解析 (ch, panel, shot)。
+
+    panel 取前两位并带通道前缀（如 'R-06'），这样 R/G/B 同号面板在
+    跨通道合并样本时不会互相混淆；shot 为后两位拍摄号。
+    """
+    parts = name.split('-')
+    if not parts or parts[0] not in OWAT0_CHANNELS:
+        return None
+    if len(name) < 4 or not name[-4:].isdigit():
+        return None
+    ch = parts[0]
+    return ch, f'{ch}-{int(name[-4:-2]):02d}', int(name[-2:])
 
 
 # --------------------------------------------------------------- 读写
@@ -78,15 +95,31 @@ class OWATDataset:
         self.root = root
         self.channels = tuple(channels)
         self.samples = self.discover()
+        # 尺寸由数据推断：OWAT-1 为 512×400，OWAT-0 为 576×768。
+        # InputBuilder / Trainer / Evaluator 都从实例 H/W 取坐标与 patch 范围。
+        if self.samples:
+            m, _w = self.load_pair(self.samples[0])
+            self.H, self.W = m.shape
 
     # ---- 发现
     def discover(self):
-        """扫描数据集，返回 PanelSample 列表（只保留 Merge 与 W255 都齐全的组）。
+        """自动识别两种目录布局，返回 PanelSample 列表（Merge 与 W255 都齐全）。
 
+        OWAT-1: <root>/<panel>/BrtImage/*__Brt_Merge.tif + *_W255_cBrt_Org.tif
+        OWAT-0: <root>/<ch>/<name>/0/Brt_1BY4_Merge.tif + Brt_W255.tif
+                也支持直接传 <root>/<ch> 作为 root。
         排除推理/检测产生的旁路文件（*_decnn.tif / *_c.tif / *_tier.tif）——
         它们同样含 "W255"/"Brt_Merge" 字样，误选会导致输入/真值错位。
         """
+        out = self._discover_owat1()
+        if out:
+            return out
+        return self._discover_owat0()
+
+    def _discover_owat1(self):
         out = []
+        if not os.path.isdir(self.root):
+            return out
         for name in sorted(os.listdir(self.root)):
             d = os.path.join(self.root, name, 'BrtImage')
             if not os.path.isdir(d):
@@ -95,13 +128,54 @@ class OWATDataset:
                      if not any(k in f for k in ('_decnn', '_tier'))   # 检测/推理旁路文件
                      and not f.endswith('_c.tif')]                      # 系数图旁路文件
             merges = [f for f in files if 'Brt_Merge' in f]
-            w255s = [f for f in files if 'W255' in f]
+            w255s = [f for f in files if 'W255' in f and 'CrosstalkRemove' not in f]
             if merges and w255s:
                 out.append(PanelSample(ch='W', panel=name, shot=1, dir=d,
                                        merge=os.path.join(d, merges[0]),
                                        w255=os.path.join(d, w255s[0])))
         out.sort(key=lambda s: s.panel)
         return out
+
+    def _discover_owat0(self):
+        """OWAT-0：R/G/B 子目录，每块面板多次拍摄（同一 panel 预留整折）。"""
+        out = []
+        if not os.path.isdir(self.root):
+            return out
+
+        # 布局 1：root 是数据集根目录（root/R|G|B/<name>/0）
+        for ch in OWAT0_CHANNELS:
+            ch_dir = os.path.join(self.root, ch)
+            if not os.path.isdir(ch_dir):
+                continue
+            for name in sorted(os.listdir(ch_dir)):
+                s = self._owat0_sample(os.path.join(ch_dir, name, '0'), name)
+                if s is not None:
+                    out.append(s)
+
+        # 布局 2：root 直接指向某个通道目录（root/<name>/0）
+        if not out:
+            for name in sorted(os.listdir(self.root)):
+                s = self._owat0_sample(os.path.join(self.root, name, '0'), name)
+                if s is not None:
+                    out.append(s)
+
+        out.sort(key=lambda s: (s.ch, s.panel, s.shot))
+        return out
+
+    @staticmethod
+    def _owat0_sample(d, name):
+        if not os.path.isdir(d):
+            return None
+        parsed = parse_owat0_name(name)
+        if parsed is None:
+            return None
+        ch, panel, shot = parsed
+        merge = os.path.join(d, 'Brt_1BY4_Merge.tif')
+        w255 = os.path.join(d, 'Brt_W255.tif')
+        if not (os.path.isfile(merge) and os.path.isfile(w255)):
+            return None
+        return PanelSample(ch=ch, panel=panel, shot=shot, dir=d,
+                           merge=merge, w255=w255)
 
     def filter(self, channels=None):
         """按通道筛选样本（默认用构造时给的通道）。"""

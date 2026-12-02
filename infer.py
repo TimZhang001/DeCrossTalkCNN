@@ -70,7 +70,8 @@ class Predictor:
         if os.path.isfile(path):
             return [path]
         out = [p for p in sorted(glob.glob(os.path.join(path, '**', '*.tif'), recursive=True))
-               if 'W255' in os.path.basename(p)]
+               if 'W255' in os.path.basename(p)
+               and 'CrosstalkRemove' not in os.path.basename(p)]
         if not out:
             raise SystemExit(f'{path} 下没有找到含 "W255" 的 tif')
         return out
@@ -80,7 +81,7 @@ class Predictor:
         """同目录的 Brt_Merge 参考图（打分用；部署环境里没有真值）。"""
         d = os.path.dirname(p)
         c = [q for q in glob.glob(os.path.join(d, '*.tif'))
-             if 'Brt_Merge' in os.path.basename(q)]
+             if 'Merge' in os.path.basename(q)]
         return c[0] if c else None
 
     # ---- 推理
@@ -89,9 +90,14 @@ class Predictor:
         """整幅推理（与训练共用同一预测式：走 net.output，不是 net.forward）。
 
         返回 (预测图 pred, 系数图 c)；pred = (1+u)·c，c = 1 + 0.5·tanh(head)。
+        坐标通道按输入实际尺寸生成，兼容 OWAT-0 的 576×768 与 OWAT-1 的 512×400。
         """
-        x = np.empty((1, self.builder.n_channels, D.H, D.W), np.float32)
-        x[0] = self.builder.build(u)
+        h, w = u.shape
+        builder = self.builder
+        if (builder.h, builder.w) != (h, w):
+            builder = D.InputBuilder(h, w)
+        x = np.empty((1, builder.n_channels, h, w), np.float32)
+        x[0] = builder.build(u)
         xt = torch.from_numpy(x).to(self.device)
         uin = xt[:, 0:1] / 10.0
         pred, c = self.net.output(xt, uin)

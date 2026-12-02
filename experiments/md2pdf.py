@@ -197,7 +197,8 @@ def main():
     cmd = [edge, '--headless=new', '--disable-gpu', '--no-first-run',
            '--no-pdf-header-footer', '--print-to-pdf-no-header',
            '--virtual-time-budget=8000', f'--print-to-pdf={pdf_path}', uri]
-    r = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=180,
+                       encoding='utf-8', errors='replace')
     if not os.path.isfile(pdf_path):
         print(r.stdout)
         print(r.stderr)

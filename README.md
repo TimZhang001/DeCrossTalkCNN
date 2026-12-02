@@ -27,7 +27,7 @@
 |---|---|
 | 数据读写 / 指标 / 检测（`model/dataset.py`、`detect.py`） | `numpy`、`Pillow` |
 | 训练 / 推理 / 交叉验证（`train.py`、`infer.py`、`run_eval.py`） | `torch` |
-| 重绘网络结构图（`doc/draw_net.py`，可选） | `matplotlib` |
+| 重绘网络结构图 / OWAT-0 报告图（`doc/draw_net.py`、`experiments/make_figs_owat0.py`，可选） | `matplotlib` |
 
 **数据路径**：数据集已随仓库，位于 `Dataset/OWAT-1_20261201/R1`（`*.tif` 不入库，仅本地存在）。
 `train.py` / `run_eval.py` 的默认 `ROOT` 均为 `HERE/Dataset/OWAT-1_20261201/R1`
@@ -35,6 +35,20 @@
 
 - `train.py`：可用 `--root <R1 目录>` 覆盖，指向仓库外的数据也能跑；
 - `run_eval.py`：**没有 `--root` 参数**（模块级常量 `ROOT`），需指向别处时改 `run_eval.py` 顶部的常量。
+
+**OWAT-0 数据集**（另一套布局，576×768、R/G/B、每面板多次拍摄）位于
+`Dataset/OWAT-0_20261130/{R,G,B}`：R 9 面板 / 43 拍摄，G 10 / 45，B 4 / 20。
+`model/dataset.py` 会自动识别该布局；`experiments/run_owat0.py` 按**面板**留一
+（同一面板的所有拍摄一起留出）复现三实验，结果在 `result/OWAT-0_20261130/`，
+报告在 `doc/OWAT-0_20261130/`：
+
+```bash
+python experiments/run_owat0.py --gpus 4
+python experiments/eval_vendor_owat0.py   # 现有方案 Brt_W255_CrosstalkRemove 对照
+python experiments/make_figs_owat0.py
+python experiments/make_report_owat0.py
+python experiments/make_report_owat0_concise.py
+```
 
 ---
 

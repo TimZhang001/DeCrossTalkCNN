@@ -176,7 +176,7 @@ def _merge_sibling(p):
     """p 同目录下的 Brt_Merge 真值图，没有则 None。"""
     d = os.path.dirname(p)
     c = [q for q in glob.glob(os.path.join(d, '*.tif'))
-         if 'Brt_Merge' in os.path.basename(q)]
+         if 'Merge' in os.path.basename(q)]
     return c[0] if c else None
 
 

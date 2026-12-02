@@ -148,8 +148,9 @@ class Trainer:
         """
         cfg = self.cfg
         n   = len(xs)
-        ys  = rng.integers(0, D.H - cfg.size, cfg.batch)
-        x0s = rng.integers(0, D.W - cfg.size, cfg.batch)
+        h, w = xs.shape[2], xs.shape[3]
+        ys  = rng.integers(0, h - cfg.size, cfg.batch)
+        x0s = rng.integers(0, w - cfg.size, cfg.batch)
         ii  = rng.integers(0, n, cfg.batch)
         ub  = np.empty((cfg.batch, xs.shape[1], cfg.size, cfg.size), np.float32)
         tb  = np.empty((cfg.batch, 1, cfg.size, cfg.size), np.float32)
@@ -184,10 +185,11 @@ class Evaluator:
     部署口径见 infer.Predictor（只用输入自身均值）。
     """
 
-    def __init__(self, dataset, device, builder=None):
+    def __init__(self, dataset, device, builder=None, samples=None):
         self.dataset = dataset
+        self.samples = list(dataset.samples if samples is None else samples)
         self.device = device
-        self.builder = builder or D.InputBuilder()
+        self.builder = builder or D.InputBuilder(dataset.H, dataset.W)
 
     @torch.no_grad()
     def predict(self, net, x):
@@ -208,9 +210,9 @@ class Evaluator:
         故这里用真值均值还原与部署用输入均值还原的检测结果严格一致。
         """
         rows = []
-        idx = range(len(self.dataset.samples)) if idx is None else idx
+        idx = range(len(self.samples)) if idx is None else idx
         for i in idx:
-            s = self.dataset.samples[i]
+            s = self.samples[i]
             m, w = self.dataset.load_pair(s)
             u, _ = self.dataset.to_uv(m, w)
             pred, aux = self.predict(net, self.builder.build(u))
@@ -246,7 +248,8 @@ class Experiment:
         self.out_dir = out_dir or os.path.join(HERE, 'result', 'ckpt')
         os.makedirs(self.out_dir, exist_ok=True)   # run_eval 的 worker 直接构造 Experiment，需自建目录
         self.tag = tag
-        self.builder = builder or D.InputBuilder()
+        # 坐标通道按数据集实际尺寸生成（OWAT-1 512×400 / OWAT-0 576×768）。
+        self.builder = builder or D.InputBuilder(self.dataset.H, self.dataset.W)
 
     def train(self, samples, log=''):
         """在给定样本上训练，返回 net。"""
@@ -263,7 +266,8 @@ class Experiment:
         net.save(fn)
         print(f'[save] {fn}  n_train={len(self.samples)}  params={M.n_params(net)}  '
               f'{time.time() - t0:.0f}s', flush=True)
-        return Evaluator(self.dataset, self.device, self.builder).evaluate(net)
+        return Evaluator(self.dataset, self.device, self.builder,
+                         samples=self.samples).evaluate(net)
 
     def run_fold(self, panel, save_dir=None, save_ckpt=True):
         """留一面板的一折：训练 + 评估（run_eval.py 并行调度也走这里）。
@@ -283,7 +287,8 @@ class Experiment:
         net = self.train([self.samples[i] for i in tr], log=f'[eval {self.ch_str} {panel}]')
         if save_ckpt:
             net.save(os.path.join(self.out_dir, f'{tag}_{panel}.pt'))
-        rows = Evaluator(self.dataset, self.device, self.builder).evaluate(net, te, save_dir)
+        rows = Evaluator(self.dataset, self.device, self.builder,
+                         samples=self.samples).evaluate(net, te, save_dir)
         print(f'  fold {panel}  {time.time() - t0:.0f}s  '
               f'relmae={np.mean([x["relmae"] for x in rows]):.3f}%  '
               f'bf={np.mean([x["relmae_bf"] for x in rows]):.3f}%', flush=True)
@@ -324,7 +329,7 @@ def build_argparser():
     ap = argparse.ArgumentParser()
     ap.add_argument('--mode', default='full', choices=['full', 'eval'],
                     help='full=全部数据训练部署模型；eval=留一面板交叉验证')
-    ap.add_argument('--channels', default='W', choices=['W'])
+    ap.add_argument('--channels', default='W', choices=['W', 'R', 'G', 'B'])
     ap.add_argument('--root', default=ROOT)
     ap.add_argument('--device', default=None)
     ap.add_argument('--out', default=os.path.join(HERE, 'result', 'ckpt'))
@@ -362,7 +367,7 @@ def main():
     exp = Experiment(cfg=cfg, root=a.root, out_dir=a.out, tag=tag,
                      channels=(a.channels,), device=device)
     print(f'[data] {len(exp.samples)} 组  ({a.channels})  in=3ch [10u,X,Y]  '
-          f'HxW={D.H}x{D.W}  device={device}', flush=True)
+          f'HxW={exp.dataset.H}x{exp.dataset.W}  device={device}', flush=True)
 
     rows = exp.run(a.mode)
 
